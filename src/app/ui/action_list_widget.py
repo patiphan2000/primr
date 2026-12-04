@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.utils import resource_path
+
 
 class ActionItemWidget(QFrame):
     
@@ -35,7 +37,7 @@ class ActionItemWidget(QFrame):
         title_layout.setStretch(0, 0)
         
         # Set Icon
-        icon = QIcon(f"resources/icons/{action_label}-icon.png")
+        icon = QIcon(str(resource_path(f"icons/{action_label}-icon.png")))
         action_icon = QLabel()
         action_icon.setPixmap(icon.pixmap(24))
         title_layout.addWidget(action_icon)
@@ -176,7 +178,7 @@ class ActionItemWidget(QFrame):
         # Add delete button
         delete_btn = QPushButton()
         delete_btn.setObjectName("DeleteButton")
-        delete_btn.setIcon(QIcon("resources/icons/delete-icon.png"))
+        delete_btn.setIcon(QIcon(str(resource_path("icons/delete-icon.png"))))
         delete_btn.setIconSize(QSize(18, 18))  # Adjust icon size
         delete_btn.setToolTip("Delete action")
         delete_btn.clicked.connect(lambda: self.delete_requested.emit(self))
