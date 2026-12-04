@@ -68,6 +68,21 @@ QLineEdit {
     background-color: #00ffffff;
 }
 
+#InsertWaitButton {
+    color: #EFE8DD;
+    background-color: transparent;
+    border: none;
+    border-radius: 16px;
+}
+
+#InsertWaitButton:hover {
+    background-color: #3c4651;
+}
+
+#InsertWaitButton:pressed {
+    background-color: #2b323a;
+}
+
 QRadioButton {
     background-color:       #303841;
     color:                  #EFE8DD;

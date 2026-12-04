@@ -1,7 +1,14 @@
 from collections.abc import Callable
 from functools import lru_cache
 
-from PySide6.QtCore import QLocale, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QLocale,
+    QSize,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QDoubleValidator, QIcon, QIntValidator, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -222,6 +229,73 @@ class ActionItemWidget(QFrame):
         except ValueError:
             pass
 
+class InsertWaitButton(QWidget):
+    clicked = Signal()
+
+    _ICON_IDLE, _ICON_HOVER = 8, 18
+    _BTN_IDLE_W, _BTN_IDLE_H = 24, 10
+    _BTN_HOVER_H = 36
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._progress = 0.0
+        self._hover_w = 100
+
+        self._btn = QPushButton(self)
+        self._btn.setObjectName("InsertWaitButton")
+        self._btn.setIcon(_load_icon("icons/add-circle-icon.png"))
+        self._btn.setIconSize(QSize(self._ICON_IDLE, self._ICON_IDLE))
+        self._btn.setFixedSize(self._BTN_IDLE_W, self._BTN_IDLE_H)
+        self._btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn.setToolTip("Insert wait action")
+        self._btn.clicked.connect(self.clicked)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._btn)
+
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(140)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._on_step)
+
+    def _measure_hover_width(self) -> int:
+        prev_text = self._btn.text()
+        self._btn.setText("wait")
+        self._btn.ensurePolished()
+        w = self._btn.sizeHint().width() + (self._ICON_HOVER - self._btn.iconSize().width()) + 10
+        self._btn.setText(prev_text)
+        return w
+
+    def _on_step(self, t: float):
+        self._progress = float(t)
+        ic = round(self._ICON_IDLE + (self._ICON_HOVER - self._ICON_IDLE) * t)
+        w = round(self._BTN_IDLE_W + (self._hover_w - self._BTN_IDLE_W) * t)
+        h = round(self._BTN_IDLE_H + (self._BTN_HOVER_H - self._BTN_IDLE_H) * t)
+
+        want_text = "wait" if t >= 0.5 else ""
+        if self._btn.text() != want_text:
+            self._btn.setText(want_text)
+
+        self._btn.setIconSize(QSize(ic, ic))
+        self._btn.setFixedSize(w, h)
+
+    def enterEvent(self, event):
+        self._hover_w = self._measure_hover_width()
+        self._anim.stop()
+        self._anim.setStartValue(self._progress)
+        self._anim.setEndValue(1.0)
+        self._anim.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._anim.stop()
+        self._anim.setStartValue(self._progress)
+        self._anim.setEndValue(0.0)
+        self._anim.start()
+        super().leaveEvent(event)
+
 class ActionListWidget(QScrollArea):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -231,26 +305,53 @@ class ActionListWidget(QScrollArea):
         self._container.setAcceptDrops(True)
         self._layout = QVBoxLayout(self._container)
         self._layout.addStretch()
+        self._layout.setSpacing(2)
         self.setWidget(self._container)
+
+    def _make_item(self, action: dict) -> ActionItemWidget:
+        w = ActionItemWidget(action, self._container)
+        w.delete_requested.connect(self._remove_action_item)
+        return w
+
+    def _make_insert_btn(self) -> InsertWaitButton:
+        btn = InsertWaitButton(self._container)
+        btn.clicked.connect(lambda: self._insert_wait_at(btn))
+        return btn
 
     def set_actions(self, actions: list[dict]):
         while self._layout.count() > 1:
-            item = self._layout.takeAt(0)
-            if item.widget(): # type: ignore
-                item.widget().deleteLater() # type: ignore
+            if w := self._layout.takeAt(0).widget(): # type: ignore
+                w.deleteLater()
 
-        for action in actions:
-            item_widget = ActionItemWidget(action, self._container)
-            item_widget.delete_requested.connect(self._remove_action_item)
-            self._layout.insertWidget(self._layout.count() - 1, item_widget)
+        for i, action in enumerate(actions):
+            self._layout.insertWidget(self._layout.count() - 1, self._make_item(action))
+            if i < len(actions) - 1:
+                self._layout.insertWidget(
+                    self._layout.count() - 1, self._make_insert_btn(),
+                    alignment=Qt.AlignmentFlag.AlignHCenter,
+                )
+
+    def _insert_wait_at(self, btn: InsertWaitButton):
+        idx = self._layout.indexOf(btn)
+        self._layout.insertWidget(idx, self._make_item({"action": "wait", "duration": 1.0}))
+        self._layout.insertWidget(idx, self._make_insert_btn(), alignment=Qt.AlignmentFlag.AlignHCenter)
 
     def get_actions(self) -> list[dict]:
         return [
-            self._layout.itemAt(i).widget().action # type: ignore
+            w.action
             for i in range(self._layout.count() - 1)
+            if isinstance(w := self._layout.itemAt(i).widget(), ActionItemWidget) # type: ignore
         ]
 
     def _remove_action_item(self, item_widget: ActionItemWidget):
+        idx = self._layout.indexOf(item_widget)
         self._layout.removeWidget(item_widget)
         item_widget.deleteLater()
+
+        for check_idx in (idx, idx - 1):
+            if 0 <= check_idx < self._layout.count() - 1 and \
+                isinstance(w := self._layout.itemAt(check_idx).widget(), InsertWaitButton): # type: ignore
+                    self._layout.removeWidget(w)
+                    w.deleteLater()
+                    break
         
