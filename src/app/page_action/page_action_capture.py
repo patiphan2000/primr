@@ -86,6 +86,33 @@ def record_page_actions(
         });
     }, true);
 
+    document.addEventListener('input', function(e) {
+        const target = e.target;
+        const tag = target.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !target.isContentEditable) return;
+        if (tag === 'INPUT' && ['checkbox', 'radio', 'button', 'submit', 'reset', 'file'].includes(target.type)) return;
+
+        const xpath = getXPath(target);
+        const value = target.isContentEditable ? target.innerText : target.value;
+        const last = window.recordedActions[window.recordedActions.length - 1];
+
+        // Merge consecutive typing on the same element
+        if (last && last.type === 'input' && last.xpath === xpath) {
+            last.value = value;
+            return;
+        }
+
+        const rect = target.getBoundingClientRect();
+        window.recordedActions.push({
+            type: 'input',
+            target: target.id ? '#' + target.id : tag.toLowerCase(),
+            xpath: xpath,
+            value: value,
+            x: Math.round(rect.x),
+            y: Math.round(rect.y)
+        });
+    }, true);
+
     let scrollTimeout;
     window.addEventListener('scroll', function(e) {
         const target = e.target;

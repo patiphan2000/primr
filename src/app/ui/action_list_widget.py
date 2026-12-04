@@ -154,6 +154,19 @@ class ActionItemWidget(QFrame):
                 wait_after_section_layout.addWidget(wait_duration)
                 wait_after_section_layout.addWidget(wait_unit_label)
                 wdg_layout.addWidget(wait_after_section)
+            case "input":
+                wdg_layout.addWidget(self._get_action_label(action_type))
+                
+                # Target selector section
+                _text = action.get("text", "")
+                target_section = QWidget()
+                target_section_layout = QHBoxLayout(target_section)
+                target_label = QLabel("Text :")
+                target_text = QLineEdit(str(_text))
+                
+                target_section_layout.addWidget(target_label)
+                target_section_layout.addWidget(target_text)
+                wdg_layout.addWidget(target_section)
                 
             case _:
                 wdg_layout.addWidget(self._get_action_label(action_type))

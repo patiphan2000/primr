@@ -40,6 +40,24 @@ def clean_action(
                 'mouse_pos': (act.get("mouse_x", 0), act.get("mouse_y", 0)),
                 'xpath': act.get("xpath", ""),
             })
+        
+        # Typing
+        elif act["type"] == "input":
+            if idx > 0 and actions[idx - 1]["type"] == "input": # continue input
+                prev_act = saved_actions.pop(-1)
+                saved_actions.append({
+                    'id': prev_act['id'],
+                    'action': 'input',
+                    'text': act.get("value", ""),
+                    'xpath': act.get("xpath", "")
+                })
+                continue
+            saved_actions.append({
+                'id': str(uuid.uuid4()),
+                'action': 'input',
+                'text': act.get("value", ""),
+                'xpath': act.get("xpath", "")
+            })
             
     saved_actions.insert(
         0, 
