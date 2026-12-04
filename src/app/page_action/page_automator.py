@@ -391,6 +391,34 @@ def _perform_scroll(
             min_speed_ratio=min_speed_ratio,
         )
         
+def _perform_input(
+    driver,
+    action: dict,
+    typing_speed: int=200,
+    typing_cadence: Literal["flow", "pause"]="flow"
+) -> None:
+    xpath = action.get("xpath")
+    text = action.get("text", "")
+
+    element = None
+
+    if xpath:
+        try:
+            element = WebDriverWait(driver, 1).until(
+                EC.element_to_be_clickable((By.XPATH, xpath))
+            )
+        except TimeoutException:
+            element = None
+
+    if element is not None:
+        try:
+            for ch in text:
+                element.send_keys(ch)
+                time.sleep(60/typing_speed)
+        except ElementClickInterceptedException:
+            driver.execute_script("arguments[0].click();", element)
+        return
+    
 def re_run_actions(
     url: str,
     saved_actions: list[dict],
@@ -436,6 +464,8 @@ def re_run_actions(
                     _perform_scroll(driver=driver, action=action)
                 case "click":
                     _perform_click(driver=driver, action=action)
+                case "input":
+                    _perform_input(driver=driver, action=action)
 
             if stop_event:
                 stop_event.wait(1)
