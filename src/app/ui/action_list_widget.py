@@ -1,5 +1,8 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QDoubleValidator, QIcon, QIntValidator
+from collections.abc import Callable
+from functools import lru_cache
+
+from PySide6.QtCore import QLocale, QSize, Qt, Signal
+from PySide6.QtGui import QDoubleValidator, QIcon, QIntValidator, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -13,208 +16,211 @@ from PySide6.QtWidgets import (
 
 from app.utils import resource_path
 
+_C_LOCALE = QLocale.c()
+
+
+@lru_cache(maxsize=32)
+def _load_icon(path: str) -> QIcon:
+    return QIcon(str(resource_path(path)))
+
+
+@lru_cache(maxsize=32)
+def _load_pixmap(path: str, size: int) -> QPixmap:
+    return _load_icon(path).pixmap(size)
+
 
 class ActionItemWidget(QFrame):
-    
     delete_requested = Signal(object)
-    
+
     def __init__(self, action: dict, parent=None):
         super().__init__(parent)
         self.action = action
         self._drag_start_pos = None
 
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
-
-        layout.addWidget(self._build_content(action), stretch=1)
-
-    def _get_action_label(self, action_label) -> QWidget:
+        self.setObjectName("ActionItemWidget")
         
-        action_title = QWidget()
-        title_layout = QHBoxLayout(action_title)
-        title_layout.setStretch(0, 0)
-        title_layout.setStretch(0, 0)
-        
-        # Set Icon
-        icon = QIcon(str(resource_path(f"icons/{action_label}-icon.png")))
-        action_icon = QLabel()
-        action_icon.setPixmap(icon.pixmap(24))
-        title_layout.addWidget(action_icon)
+        root_layout = QHBoxLayout(self)
+        root_layout.setContentsMargins(8, 5, 8, 5)
+
+        content_layout = self._build_content_layout(action)
+        root_layout.addLayout(content_layout, stretch=1)
+
+        delete_btn = QPushButton()
+        delete_btn.setObjectName("DeleteButton")
+        delete_btn.setIcon(_load_icon("icons/delete-icon.png"))
+        delete_btn.setIconSize(QSize(18, 18))
+        delete_btn.setToolTip("Delete action")
+        delete_btn.clicked.connect(lambda: self.delete_requested.emit(self))
+        root_layout.addWidget(delete_btn)
+
+    def _build_title_layout(self, action_type: str) -> QHBoxLayout:
+        title_layout = QHBoxLayout()
         title_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        
-        # Set font
-        action_label = QLabel(str(action_label).capitalize())
-        font = action_label.font()
+
+        icon_label = QLabel()
+        icon_label.setPixmap(_load_pixmap(f"icons/{action_type}-icon.png", 24))
+        title_layout.addWidget(icon_label)
+
+        text_label = QLabel(action_type.capitalize())
+        font = text_label.font()
         font.setPointSize(16)
         font.setBold(True)
-        action_label.setFont(font)
-        title_layout.addWidget(action_label)
-        
-        return action_title
+        text_label.setFont(font)
+        title_layout.addWidget(text_label)
 
-    def _build_content(self, action: dict) -> QWidget:
-        action_wdg = QWidget()
-        action_wdg_layout = QHBoxLayout(action_wdg)
-        
-        left_wdg = QWidget()
-        wdg_layout = QVBoxLayout(left_wdg)
-        wdg_layout.addStretch()
-        wdg_layout.setSpacing(0)
-        wdg_layout.setContentsMargins(0, 0, 0, 0)
+        return title_layout
 
-        action_type = action.get("action", "unknown")
+    def _make_line_edit(
+        self,
+        text: str,
+        on_change: Callable[[str], None],
+        max_width: int | None = None,
+        validator=None,
+    ) -> QLineEdit:
+        edit = QLineEdit(text)
+        if max_width is not None:
+            edit.setMaximumWidth(max_width)
+        if validator is not None:
+            validator.setParent(edit)
+            if isinstance(validator, QDoubleValidator):
+                validator.setLocale(_C_LOCALE)
+            edit.setValidator(validator)
+        edit.textChanged.connect(on_change)
+        return edit
+
+    def _build_content_layout(self, action: dict) -> QVBoxLayout:
+        layout = QVBoxLayout()
+        layout.setSpacing(4)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        action_type = str(action.get("action", "unknown"))
+        layout.addLayout(self._build_title_layout(action_type))
 
         match action_type:
             case "wait":
-                wdg_layout.addWidget(self._get_action_label(action_type))
-                
-                _wait_duration = action["duration"]
-                duration_section = QWidget()
-                duration_section_layout = QHBoxLayout(duration_section)
-                duration_label = QLabel("Duration :")
-                duration_unit_label = QLabel("seconds")
-                duration_target_edit = QLineEdit(str(float(_wait_duration)))
-                duration_target_edit.setMaximumWidth(150)
-                duration_target_edit.setValidator(QDoubleValidator(0, 10, 2, duration_target_edit))
-                duration_target_edit.textChanged.connect(self._on_wait_duration_changed)
-                
-                duration_section_layout.addWidget(duration_label)
-                duration_section_layout.addWidget(duration_target_edit)
-                duration_section_layout.addWidget(duration_unit_label)
-                wdg_layout.addWidget(duration_section)
+                duration = float(action.get("duration", 0.0))
+                row = QHBoxLayout()
+                row.addWidget(QLabel("Duration :"))
+                row.addWidget(
+                    self._make_line_edit(
+                        str(duration),
+                        self._on_wait_duration_changed,
+                        max_width=150,
+                        validator=QDoubleValidator(0.0, 10.0, 2),
+                    )
+                )
+                row.addWidget(QLabel("seconds"))
+                layout.addLayout(row)
 
             case "scroll":
-                wdg_layout.addWidget(self._get_action_label(action_type))
-
-                _x_target, _y_target = action["target"]
-                y_target_section = QWidget()
-                y_target_section_layout = QHBoxLayout(y_target_section)
-                
-                # Label
-                y_label = QLabel("Y Target :")
-                
-                # Y Target
-                y_target_edit = QLineEdit(str(int(_y_target)))
-                y_target_edit.setMaximumWidth(150)
-                y_target_edit.setValidator(QIntValidator(0, 999999, y_target_edit))
-                y_target_edit.textChanged.connect(self._on_y_target_changed)
-
-                y_target_section_layout.addWidget(y_label)
-                y_target_section_layout.addWidget(y_target_edit)
-                wdg_layout.addWidget(y_target_section)
+                _, y_target = action.get("target", (0, 0))
+                row = QHBoxLayout()
+                row.addWidget(QLabel("Y Target :"))
+                row.addWidget(
+                    self._make_line_edit(
+                        str(int(y_target)),
+                        self._on_y_target_changed,
+                        max_width=150,
+                        validator=QIntValidator(0, 999999),
+                    )
+                )
+                layout.addLayout(row)
 
             case "click":
-                wdg_layout.addWidget(self._get_action_label(action_type))
+                target_row = QHBoxLayout()
+                target_row.addWidget(QLabel("Target :"))
+                target_row.addWidget(QLabel(str(action.get("target", ""))))
+                layout.addLayout(target_row)
 
-                # Target selector section
-                _target = action.get("target", "")
-                target_section = QWidget()
-                target_section_layout = QHBoxLayout(target_section)
-                target_label = QLabel("Target :")
-                target_text = QLabel(str(_target))
+                x_coord, y_coord = action.get("coords", (0, 0))
+                coords_row = QHBoxLayout()
+                coords_row.addWidget(QLabel("X :"))
+                coords_row.addWidget(
+                    self._make_line_edit(
+                        str(int(x_coord)),
+                        self._on_click_x_changed,
+                        max_width=70,
+                        validator=QIntValidator(0, 999999),
+                    )
+                )
+                coords_row.addWidget(QLabel("Y :"))
+                coords_row.addWidget(
+                    self._make_line_edit(
+                        str(int(y_coord)),
+                        self._on_click_y_changed,
+                        max_width=70,
+                        validator=QIntValidator(0, 999999),
+                    )
+                )
+                layout.addLayout(coords_row)
 
-                target_section_layout.addWidget(target_label)
-                target_section_layout.addWidget(target_text)
-                wdg_layout.addWidget(target_section)
+                wait_after = float(action.get("wait_after_click", 0.0))
+                wait_row = QHBoxLayout()
+                wait_row.addWidget(QLabel("Wait after click for :"))
+                wait_row.addWidget(
+                    self._make_line_edit(
+                        str(wait_after),
+                        self._on_click_wait_changed,
+                        max_width=60,
+                        validator=QDoubleValidator(0.0, 10.0, 2),
+                    )
+                )
+                wait_row.addWidget(QLabel("seconds"))
+                layout.addLayout(wait_row)
 
-                # Coordinates (X, Y) section
-                _x_coord, _y_coord = action.get("coords", (0, 0))
-                coords_section = QWidget()
-                coords_section_layout = QHBoxLayout(coords_section)
-
-                x_label = QLabel("X :")
-                x_edit = QLineEdit(str(int(_x_coord)))
-                x_edit.setMaximumWidth(70)
-                x_edit.setValidator(QIntValidator(0, 999999, x_edit))
-                x_edit.textChanged.connect(self._on_click_x_changed)
-
-                y_label = QLabel("Y :")
-                y_edit = QLineEdit(str(int(_y_coord)))
-                y_edit.setMaximumWidth(70)
-                y_edit.setValidator(QIntValidator(0, 999999, y_edit))
-                y_edit.textChanged.connect(self._on_click_y_changed)
-
-                coords_section_layout.addWidget(x_label)
-                coords_section_layout.addWidget(x_edit)
-                coords_section_layout.addWidget(y_label)
-                coords_section_layout.addWidget(y_edit)
-                wdg_layout.addWidget(coords_section)
-                
-                # Wait after click section
-                _wait_after = action.get("wait_after_click", 0.0)
-                wait_after_section = QWidget()
-                wait_after_section_layout = QHBoxLayout(wait_after_section)
-                wait_label = QLabel("Wait after click for :")
-                wait_duration = QLineEdit(str(_wait_after))
-                wait_duration.setMaximumWidth(60)
-                wait_duration.setValidator(QDoubleValidator(0, 10, 2, wait_duration))
-                wait_duration.textChanged.connect(self._on_click_wait_changed)
-                wait_unit_label = QLabel("seconds")
-                
-                wait_after_section_layout.addWidget(wait_label)
-                wait_after_section_layout.addWidget(wait_duration)
-                wait_after_section_layout.addWidget(wait_unit_label)
-                wdg_layout.addWidget(wait_after_section)
             case "input":
-                wdg_layout.addWidget(self._get_action_label(action_type))
-                
-                # Target selector section
-                _text = action.get("text", "")
-                target_section = QWidget()
-                target_section_layout = QHBoxLayout(target_section)
-                target_label = QLabel("Text :")
-                target_text = QLineEdit(str(_text))
-                
-                target_section_layout.addWidget(target_label)
-                target_section_layout.addWidget(target_text)
-                wdg_layout.addWidget(target_section)
-                
-            case _:
-                wdg_layout.addWidget(self._get_action_label(action_type))
+                row = QHBoxLayout()
+                row.addWidget(QLabel("Text :"))
+                row.addWidget(
+                    self._make_line_edit(
+                        str(action.get("text", "")),
+                        self._on_input_text_changed,
+                    )
+                )
+                layout.addLayout(row)
 
-        action_wdg_layout.addWidget(left_wdg)
-        
-        # Add delete button
-        delete_btn = QPushButton()
-        delete_btn.setObjectName("DeleteButton")
-        delete_btn.setIcon(QIcon(str(resource_path("icons/delete-icon.png"))))
-        delete_btn.setIconSize(QSize(18, 18))  # Adjust icon size
-        delete_btn.setToolTip("Delete action")
-        delete_btn.clicked.connect(lambda: self.delete_requested.emit(self))
-        action_wdg_layout.addWidget(delete_btn)
-        
-        return action_wdg
-    
-    def _on_wait_duration_changed(self, text: str):
-        # if text.isdigit():
-        self.action["duration"] = float(text)
+        layout.addStretch()
+        return layout
 
-    def _on_y_target_changed(self, text: str):
-        if text.isdigit():
-            x_target, _ = self.action["target"]
-            self.action["target"] = (x_target, int(text))
-    
-    def _on_click_target_changed(self, text: str) -> None:
-        self.action["target"] = text
+    def _on_wait_duration_changed(self, text: str) -> None:
+        try:
+            self.action["duration"] = float(text)
+        except ValueError:
+            pass
 
-    def _on_click_text_changed(self, text: str) -> None:
+    def _on_y_target_changed(self, text: str) -> None:
+        if text:
+            try:
+                x_target, _ = self.action.get("target", (0, 0))
+                self.action["target"] = (x_target, int(text))
+            except ValueError:
+                pass
+
+    def _on_input_text_changed(self, text: str) -> None:
         self.action["text"] = text
 
     def _on_click_x_changed(self, text: str) -> None:
         if text:
-            _, y = self.action.get("coords", (0, 0))
-            self.action["coords"] = (int(text), y)
+            try:
+                _, y = self.action.get("coords", (0, 0))
+                self.action["coords"] = (int(text), y)
+            except ValueError:
+                pass
 
     def _on_click_y_changed(self, text: str) -> None:
         if text:
-            x, _ = self.action.get("coords", (0, 0))
-            self.action["coords"] = (x, int(text))
-            
-    def _on_click_wait_changed(self, text: str) -> None:
-        if text:
-            self.action["wait_after_click"] = float(text)
+            try:
+                x, _ = self.action.get("coords", (0, 0))
+                self.action["coords"] = (x, int(text))
+            except ValueError:
+                pass
 
+    def _on_click_wait_changed(self, text: str) -> None:
+        try:
+            self.action["wait_after_click"] = float(text)
+        except ValueError:
+            pass
 
 class ActionListWidget(QScrollArea):
     def __init__(self, parent=None):
@@ -247,3 +253,4 @@ class ActionListWidget(QScrollArea):
     def _remove_action_item(self, item_widget: ActionItemWidget):
         self._layout.removeWidget(item_widget)
         item_widget.deleteLater()
+        

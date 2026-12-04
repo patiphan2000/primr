@@ -53,16 +53,18 @@ QLineEdit {
     background-color: #2b323a;
 }
 
-ActionItemWidget {
+#ActionItemWidget {
     background-color: #3c4651;
+    border: 1px solid #3c4651;
     border-radius: 25px;
+    padding: 5px 8px 3px 8px;
 }
 
-ActionItemWidget QWidget {
+#ActionItemWidget QWidget {
     background-color: #00ffffff;
 }
 
-ActionItemWidget QLabel {
+#ActionItemWidget QLabel {
     background-color: #00ffffff;
 }
 
