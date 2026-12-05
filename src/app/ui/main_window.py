@@ -186,7 +186,7 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(h_line)
         
         # ===== Action List =====
-        recorded_section_title = QLabel("Recorded Actions")
+        recorded_section_title = QLabel("Actions Timeline")
         font = recorded_section_title.font()
         font.setPointSize(18)
         font.setBold(True)
