@@ -20,8 +20,6 @@ build/
 develop-eggs/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -33,7 +31,7 @@ MANIFEST
 
 # === Virtual Environments ===
 .env
-.venv
+.venv/
 env/
 venv/
 ENV/
@@ -63,7 +61,7 @@ ui_*.h
 
 # === Packaging (PyInstaller / Nuitka / py2app) ===
 *.manifest
-*.spec
+!*.spec
 *.app/
 *.dmg
 *.pkg
@@ -100,3 +98,4 @@ dmypy.json
 *.mp4
 *.gif
 *.sh
+!resources/**
