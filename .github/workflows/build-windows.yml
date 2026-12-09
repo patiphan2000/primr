@@ -3,10 +3,15 @@ name: Build Windows Release
 on:
   release:
     types: [published]
-  workflow_dispatch:  # Lets you test-run manually from the Actions tab
+  workflow_dispatch:
+    inputs:
+      attach_to_latest_release:
+        description: 'Attach PRIMR.exe to the latest GitHub release?'
+        type: boolean
+        default: true
 
 permissions:
-  contents: write  # Required to upload files to GitHub Releases
+  contents: write
 
 jobs:
   build-windows:
@@ -23,8 +28,6 @@ jobs:
 
       - name: Set up Python
         uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'  # Or remove this step if you have a .python-version file
 
       - name: Install dependencies
         run: |
@@ -41,8 +44,17 @@ jobs:
           path: dist/PRIMR.exe
 
       - name: Attach PRIMR.exe to GitHub Release
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.release.tag_name }}
-          files: dist/PRIMR.exe
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.attach_to_latest_release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ("${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}"
+          } else {
+            $tag = gh release list --exclude-drafts --limit 1 --json tagName -q ".[0].tagName"
+          }
+          if (-not $tag) {
+            Write-Error "No published GitHub release found."
+            exit 1
+          }
+          gh release upload $tag dist/PRIMR.exe --clobber
