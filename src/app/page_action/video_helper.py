@@ -29,12 +29,13 @@ def resize_to_720p(img: Image.Image, align_16: bool = False) -> Image.Image:
 
 def _get_cdp_ws_url(driver) -> str:
     addr = driver.capabilities["goog:chromeOptions"]["debuggerAddress"]
-    with urllib.request.urlopen(f"http://{addr}/json", timeout=3) as resp:
+    addr = addr.replace("localhost", "127.0.0.1")
+    with urllib.request.urlopen(f"http://{addr}/json", timeout=5) as resp:
         targets = json.loads(resp.read().decode())
     for t in targets:
         if t.get("type") == "page" and "webSocketDebuggerUrl" in t:
-            return t["webSocketDebuggerUrl"]
-    raise RuntimeError("Could not find Chrome CDP WebSocket URL")
+            return t["webSocketDebuggerUrl"].replace("localhost", "127.0.0.1")
+    raise RuntimeError(f"Could not find Chrome CDP WebSocket URL in targets: {targets}")
 
 
 def _screencast_loop(
@@ -43,38 +44,48 @@ def _screencast_loop(
     capture_stop: threading.Event,
     start_t: float,
 ):
-    ws = websocket.create_connection(ws_url, timeout=0.2)
-    ws.send(json.dumps({
-        "id": 1,
-        "method": "Page.startScreencast",
-        "params": {"format": "jpeg", "quality": 85, "everyNthFrame": 1},
-    }))
-
+    ws = None
     try:
+        # Give connection & handshake 5s, then switch to 0.2s for recv polling
+        ws = websocket.create_connection(ws_url, timeout=5)
+        ws.settimeout(0.2)
+
+        ws.send(json.dumps({"id": 1, "method": "Page.enable"}))
+        ws.send(json.dumps({
+            "id": 2,
+            "method": "Page.startScreencast",
+            "params": {"format": "jpeg", "quality": 85, "everyNthFrame": 1},
+        }))
+
         while not capture_stop.is_set():
             try:
                 raw = ws.recv()
             except websocket.WebSocketTimeoutException:
                 continue
             except Exception as e:
-                print("Screencast stopped early:", repr(e))
+                print("Screencast recv stopped early:", repr(e))
                 break
 
             msg = json.loads(raw)
-            if msg.get("method") == "Page.screencastFrame":
+            if "error" in msg:
+                print("CDP error:", msg["error"])
+            elif msg.get("method") == "Page.screencastFrame":
                 params = msg["params"]
                 frames.append((time.perf_counter() - start_t, base64.b64decode(params["data"])))
                 ws.send(json.dumps({
-                    "id": 2,
+                    "id": 3,
                     "method": "Page.screencastFrameAck",
                     "params": {"sessionId": params["sessionId"]},
                 }))
+    except Exception as e:
+        print("Screencast failed:", repr(e))
     finally:
-        try:
-            ws.send(json.dumps({"id": 3, "method": "Page.stopScreencast"}))
-            ws.close()
-        except Exception:
-            pass
+        if ws is not None:
+            try:
+                ws.send(json.dumps({"id": 4, "method": "Page.stopScreencast"}))
+                ws.close()
+            except Exception:
+                pass
 
 
 def _resample_frames(
