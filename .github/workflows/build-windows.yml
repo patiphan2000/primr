@@ -1,0 +1,48 @@
+name: Build Windows Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:  # Lets you test-run manually from the Actions tab
+
+permissions:
+  contents: write  # Required to upload files to GitHub Releases
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'  # Or remove this step if you have a .python-version file
+
+      - name: Install dependencies
+        run: |
+          uv sync
+          uv pip install pyinstaller
+
+      - name: Build Windows executable
+        run: uv run pyinstaller PRIMR_win.spec
+
+      - name: Upload build artifact (for manual test runs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRIMR-Windows
+          path: dist/PRIMR.exe
+
+      - name: Attach PRIMR.exe to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: dist/PRIMR.exe
