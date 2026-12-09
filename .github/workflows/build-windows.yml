@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       attach_to_latest_release:
-        description: 'Attach PRIMR.exe to the latest GitHub release?'
+        description: 'Attach PRIMR-Windows.zip to the latest GitHub release?'
         type: boolean
         default: true
 
@@ -26,9 +26,6 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-
       - name: Install dependencies
         run: |
           uv sync
@@ -37,13 +34,16 @@ jobs:
       - name: Build Windows executable
         run: uv run pyinstaller PRIMR_win.spec
 
+      - name: Zip Windows app
+        run: Compress-Archive -Path dist/PRIMR -DestinationPath dist/PRIMR-Windows.zip
+
       - name: Upload build artifact (for manual test runs)
         uses: actions/upload-artifact@v4
         with:
           name: PRIMR-Windows
-          path: dist/PRIMR.exe
+          path: dist/PRIMR-Windows.zip
 
-      - name: Attach PRIMR.exe to GitHub Release
+      - name: Attach PRIMR-Windows.zip to GitHub Release
         if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.attach_to_latest_release)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,4 +57,4 @@ jobs:
             Write-Error "No published GitHub release found."
             exit 1
           }
-          gh release upload $tag dist/PRIMR.exe --clobber
+          gh release upload $tag dist/PRIMR-Windows.zip --clobber
