@@ -43,7 +43,7 @@ def get_driver(
 
     # Calculate largest dimensions that fit the screen for the given aspect ratio
     rw, rh = ASPECT_RATIOS.get(aspect_ratio, (4, 3))
-    if orientation == 'portrait':
+    if orientation.lower() == 'portrait':
         rw, rh = rh, rw
 
     scale = min(avail_w / rw, avail_h / rh)

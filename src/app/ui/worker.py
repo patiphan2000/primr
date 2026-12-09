@@ -63,7 +63,7 @@ class ReRunWorker(QThread):
                 self.stop_event,
                 on_saving=lambda: self.status_changed.emit("Preparing preview..."),
                 aspect_ratio=self.aspect_ratio, # type: ignore
-                orientation=self.aspect_ratio, # type: ignore
+                orientation=self.orientation, # type: ignore
             )
             if result:
                 preview_gif, raw_frames, total_duration = result
