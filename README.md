@@ -8,7 +8,7 @@
 
 **PRIMR** (*Page Recording Interface for Media Review*) is a desktop application for creating smooth, concise web page demos. Record your real browser interactions: scrolling, clicking, and typing. Adjust the timing and positions to match your preference and let the automated bot replay and record them into a MP4 video or GIF.
 
-> **Note:** This project is currently in early development (`v0.4.0`).
+> **Note:** This project is currently in early development (`v0.4.1`).
 
 ## ✨ Features
 
