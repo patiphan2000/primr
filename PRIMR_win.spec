@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_all
 datas = [('resources', 'resources')]
 binaries = []
 hiddenimports = []
-for pkg in ('selenium', 'imageio', 'imageio_ffmpeg', 'mss'):
+for pkg in ('selenium', 'imageio', 'imageio_ffmpeg', 'mss', 'websocket'):
     tmp_ret = collect_all(pkg)
     datas += tmp_ret[0]
     binaries += tmp_ret[1]
