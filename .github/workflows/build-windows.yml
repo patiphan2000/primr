@@ -34,24 +34,43 @@ jobs:
       - name: Build Windows executable
         run: uv run pyinstaller PRIMR_win.spec
 
+      - name: Add version to filename
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = ""
+          if ("${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}"
+          } elseif ("${{ inputs.attach_to_latest_release }}" -eq "true") {
+            $tag = gh release list --exclude-drafts --limit 1 --json tagName -q ".[0].tagName"
+          }
+
+          if ($tag) {
+            $ver = $tag
+          } else {
+            $ver = uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          }
+
+          $filename = "PRIMR-$ver.exe"
+          Move-Item -Path "dist/PRIMR.exe" -Destination "dist/$filename" -Force
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "file=dist/$filename" >> $env:GITHUB_OUTPUT
+
       - name: Upload build artifact (for manual test runs)
         uses: actions/upload-artifact@v4
         with:
           name: PRIMR-Windows
-          path: dist/PRIMR.exe
+          path: ${{ steps.version.outputs.file }}
 
-      - name: Attach PRIMR.exe to GitHub Release
+      - name: Attach versioned exe to GitHub Release
         if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.attach_to_latest_release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ("${{ github.event_name }}" -eq "release") {
-            $tag = "${{ github.event.release.tag_name }}"
-          } else {
-            $tag = gh release list --exclude-drafts --limit 1 --json tagName -q ".[0].tagName"
-          }
+          $tag = "${{ steps.version.outputs.tag }}"
           if (-not $tag) {
             Write-Error "No published GitHub release found."
             exit 1
           }
-          gh release upload $tag dist/PRIMR.exe --clobber
+          gh release upload $tag "${{ steps.version.outputs.file }}" --clobber
