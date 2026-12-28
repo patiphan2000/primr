@@ -313,7 +313,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(0)
 
     def on_rerun_status(self, text: str):
-        pass
+        self.loading_page.set_status(text)
 
     def on_rerun_finished(self, preview_gif: str, raw_frames: list, total_duration: float):
         self.loading_page.stop()
