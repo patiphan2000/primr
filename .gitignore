@@ -98,4 +98,5 @@ dmypy.json
 *.mp4
 *.gif
 *.sh
-!resources/**
+resources/**
+*.spec
