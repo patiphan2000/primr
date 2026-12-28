@@ -1,6 +1,6 @@
 import os
 
-from PySide6.QtCore import QSize, QStandardPaths, Qt
+from PySide6.QtCore import QSize, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QImageReader, QMovie
 from PySide6.QtWidgets import (
     QApplication,
@@ -18,6 +18,10 @@ from app.page_action import export_gif, export_video
 
 
 class PlaybackWidget(QWidget):
+    
+    start_save_file = Signal(str)
+    complete_save_file = Signal()
+    
     def __init__(self, parent=None):
         super().__init__(parent)
         self.movie: QMovie | None = None
@@ -68,6 +72,7 @@ class PlaybackWidget(QWidget):
         self.save_btn.setEnabled(True)
             
     def on_click_save_video(self):
+        self.start_save_file.emit("mp4")
         if not self.raw_frames:
             return
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
@@ -76,6 +81,7 @@ class PlaybackWidget(QWidget):
             self, "Save Recording MP4", default_path, "All Files (*)"
         )
         if not chosen_path:
+            self.complete_save_file.emit()
             return
 
         base_path, _ = os.path.splitext(chosen_path)
@@ -95,35 +101,39 @@ class PlaybackWidget(QWidget):
         finally:
             self.save_btn.setEnabled(True)
             self.save_btn.setText("Save MP4")
+            self.complete_save_file.emit()
     
     def on_click_save_gif(self):
-            if not self.raw_frames:
-                return
-            default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
-            default_path = os.path.join(default_dir, "recording")
-            chosen_path, _ = QFileDialog.getSaveFileName(
-                self, "Save Recording GIF", default_path, "All Files (*)"
+        self.start_save_file.emit("gif")
+        if not self.raw_frames:
+            return
+        default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
+        default_path = os.path.join(default_dir, "recording")
+        chosen_path, _ = QFileDialog.getSaveFileName(
+            self, "Save Recording GIF", default_path, "All Files (*)"
+        )
+        if not chosen_path:
+            self.complete_save_file.emit()
+            return
+
+        base_path, _ = os.path.splitext(chosen_path)
+        dst_gif = f"{base_path}.gif"
+
+        self.save_btn.setEnabled(False)
+        self.save_btn.setText("Saving...")
+        QApplication.processEvents()
+        try:
+            export_gif(
+                self.raw_frames,
+                self.total_duration,
+                gif_path=dst_gif,
+                gif_fps=60
             )
-            if not chosen_path:
-                return
-    
-            base_path, _ = os.path.splitext(chosen_path)
-            dst_gif = f"{base_path}.gif"
-    
-            self.save_btn.setEnabled(False)
-            self.save_btn.setText("Saving...")
-            QApplication.processEvents()
-            try:
-                export_gif(
-                    self.raw_frames,
-                    self.total_duration,
-                    gif_path=dst_gif,
-                    gif_fps=60
-                )
-                QMessageBox.information(self, "Saved", f"Saved:\n{dst_gif}")
-            finally:
-                self.save_btn.setEnabled(True)
-                self.save_btn.setText("Save GIF")
+            QMessageBox.information(self, "Saved", f"Saved:\n{dst_gif}")
+        finally:
+            self.save_btn.setEnabled(True)
+            self.save_btn.setText("Save GIF")
+            self.complete_save_file.emit()
             
     def _update_scaled_size(self):
         if not self.movie or not self.natural_size.isValid():

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from .action_list_widget import ActionListWidget
 from .constants import ASPECT_RATIO_RESOLUTION
+from .loading_page import LoadingPage
 from .playback_widget import PlaybackWidget
 from .worker import RecordWorker, ReRunWorker
 
@@ -207,6 +208,8 @@ class MainWindow(QMainWindow):
 
         # ===== Right Panel =====
         self.playback = PlaybackWidget()
+        self.playback.start_save_file.connect(lambda ft: self._on_save_file(ft))
+        self.playback.complete_save_file.connect(self._on_save_file_complete)
 
         splitter.addWidget(left_panel)
         splitter.addWidget(self.playback)
@@ -221,8 +224,34 @@ class MainWindow(QMainWindow):
         self.stop_btn.clicked.connect(self.on_click_stop)
         rec_layout.addWidget(self.stop_btn)
 
-        self.stack.addWidget(setup_page)      # Index 0
-        self.stack.addWidget(recording_page)  # Index 1
+        # ===== Set Page in stack =====
+        self._normal_size = None
+        self.setup_page = setup_page
+        self.recording_page = recording_page
+        self.loading_page = LoadingPage(on_cancel=self.on_click_stop)
+
+        self.stack.addWidget(self.setup_page)
+        self.stack.addWidget(self.recording_page)
+        self.stack.addWidget(self.loading_page)
+        
+    def _show_compact_page(self, page: QWidget, width: int, height: int):
+        if self.stack.indexOf(self.setup_page) != -1:
+            self._normal_size = self.size()
+            self.stack.removeWidget(self.setup_page)
+            self.setup_page.hide()
+        self.stack.setCurrentWidget(page)
+        self.resize(width, height)
+
+    def _show_setup_page(self):
+        if self.stack.indexOf(self.setup_page) == -1:
+            self.stack.insertWidget(0, self.setup_page)
+        self.stack.setCurrentWidget(self.setup_page)
+        if self._normal_size is not None:
+            self.resize(self._normal_size)
+            
+    
+    # ============== On Click ==============
+    # vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 
     def on_click_record(self):
         url = self.url_text_field.text().strip()
@@ -253,23 +282,22 @@ class MainWindow(QMainWindow):
             return
 
         self._cleanup_temp_dir()
-        self.stop_btn.setEnabled(True)
-        self.stop_btn.setText("Stop Re-run")
-        self.stack.setCurrentIndex(1)
-        self.showMinimized()  # Let Chrome sit unobstructed on screen
+        self.loading_page.start("Simulating actions...", show_cancel=True)
+        self._show_compact_page(self.loading_page, 340, 220)
+        self.stack.setCurrentIndex(2)
 
         self.worker = ReRunWorker(
             url,
             updated_actions,
             aspect_ratio=self.aspect_ratio_setting.value,
             orientation=self.orientation_setting.value,
-            record_viewport=self.record_viewport
+            record_viewport=self.record_viewport,
         )
         self.worker.status_changed.connect(self.on_rerun_status)
         self.worker.finished_rerun.connect(self.on_rerun_finished)
         self.worker.error_occurred.connect(self.on_worker_error)
         self.worker.start()
-
+        
     def on_click_stop(self):
         if self.worker and self.worker.isRunning():
             self.stop_btn.setEnabled(False)
@@ -281,13 +309,15 @@ class MainWindow(QMainWindow):
         self.action_list.set_actions(actions)
         self.record_viewport = record_viewport
         self.rerun_btn.setDisabled(False)
+        self._show_setup_page()
         self.stack.setCurrentIndex(0)
 
     def on_rerun_status(self, text: str):
-        self.stop_btn.setEnabled(False)
-        self.stop_btn.setText(text)
+        pass
 
     def on_rerun_finished(self, preview_gif: str, raw_frames: list, total_duration: float):
+        self.loading_page.stop()
+        self._show_setup_page()
         if preview_gif:
             self.last_temp_dir = os.path.dirname(preview_gif)
             self.playback.load_recording(preview_gif, raw_frames, total_duration)
@@ -295,9 +325,9 @@ class MainWindow(QMainWindow):
 
     def on_worker_error(self, error_msg: str):
         print("Worker error:", error_msg)
+        self.loading_page.stop()
+        self._show_setup_page()
         self.stack.setCurrentIndex(0)
-        self.showNormal()
-        self.activateWindow()
 
     def confirm_clear_actions(self, setting_name: str) -> bool:
         if not self.recorded_actions:
@@ -333,3 +363,12 @@ class MainWindow(QMainWindow):
         self._cleanup_temp_dir()
         super().closeEvent(event)
         
+    def _on_save_file(self, file_type: str):
+        self.loading_page.start(f"Saving result to {file_type}...", show_cancel=False)
+        self._show_compact_page(self.loading_page, 340, 220)
+        self.stack.setCurrentIndex(2)
+        
+    def _on_save_file_complete(self):
+        self.loading_page.stop()
+        self._show_setup_page()
+        self.stack.setCurrentIndex(0)
