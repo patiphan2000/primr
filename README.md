@@ -59,6 +59,7 @@ You can check the latest release and download the disk image from the [release p
 - [x] Custom Aspect Ratio
 - [x] Click support
 - [X] Text input support
+- [ ] Mobile screen support
 - [ ] Side scroll support
 - [ ] Click & Drag support
 - [ ] Custom scrolling speed
