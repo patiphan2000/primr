@@ -1,5 +1,6 @@
 import base64
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -489,8 +490,13 @@ def re_run_actions(
         capture_stop.set()
         rec_thread.join(timeout=2)
         driver.quit()
+        
+    if stop_event and stop_event.is_set():
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return None
 
     if not frames:
+        shutil.rmtree(temp_dir, ignore_errors=True)
         return None
 
     if on_saving:

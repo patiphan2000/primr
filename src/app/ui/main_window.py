@@ -300,9 +300,9 @@ class MainWindow(QMainWindow):
         
     def on_click_stop(self):
         if self.worker and self.worker.isRunning():
-            self.stop_btn.setEnabled(False)
-            self.stop_btn.setText("Stopping...")
             self.worker.stop()
+            self._show_setup_page()
+            self.stack.setCurrentIndex(0)
 
     def on_recording_finished(self, actions: list, record_viewport: tuple[int, int]):
         self.recorded_actions = actions

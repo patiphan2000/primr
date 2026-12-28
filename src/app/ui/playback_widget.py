@@ -147,9 +147,9 @@ class PlaybackWidget(QWidget):
         super().resizeEvent(event)
         self._update_scaled_size()
 
-    def toggle_play(self):
-        if not self.movie:
-            return
-        paused = self.movie.state() == QMovie.MovieState.Paused
-        self.movie.setPaused(not paused)
-        self.toggle_btn.setText("Pause" if paused else "Play")
+    # def toggle_play(self):
+    #     if not self.movie:
+    #         return
+    #     paused = self.movie.state() == QMovie.MovieState.Paused
+    #     self.movie.setPaused(not paused)
+    #     self.toggle_btn.setText("Pause" if paused else "Play")
