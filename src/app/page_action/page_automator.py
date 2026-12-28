@@ -424,15 +424,20 @@ def re_run_actions(
     saved_actions: list[dict],
     stop_event: threading.Event | None = None,
     on_saving=None,
-    aspect_ratio: Literal['3:2', '4:3', '16:9']='4:3',
-    orientation: Literal['portrait', 'landscape']='portrait',
+    aspect_ratio: Literal['3:2', '4:3', '16:9'] = '4:3',
+    orientation: Literal['portrait', 'landscape'] = 'portrait',
+    target_short_side: int = 2160,
+    record_viewport:tuple[int, int] | None = None,
 ) -> tuple[str, list[tuple[float, bytes]], float] | None:
-    
+
     driver = get_driver(
-        url=url, 
+        url=url,
         web_options={"hide-scrollbars": True},
         aspect_ratio=aspect_ratio,
-        orientation=orientation
+        orientation=orientation,
+        headless=True,
+        target_short_side=target_short_side,
+        record_viewport=record_viewport,
     )
 
     frames: list[tuple[float, bytes]] = []
@@ -445,9 +450,17 @@ def re_run_actions(
     start_t = time.perf_counter()
     capture_stop = threading.Event()
     ws_url = _get_cdp_ws_url(driver)
+
+    max_w, max_h = driver.execute_script(
+    "return [Math.round(window.innerWidth * window.devicePixelRatio), "
+    "Math.round(window.innerHeight * window.devicePixelRatio)];"
+)
+    max_w = (max_w // 2) * 2
+    max_h = (max_h // 2) * 2
+
     rec_thread = threading.Thread(
         target=_screencast_loop,
-        args=(ws_url, frames, capture_stop, start_t),
+        args=(ws_url, frames, capture_stop, start_t, max_w, max_h),
         daemon=True,
     )
     rec_thread.start()
@@ -456,7 +469,7 @@ def re_run_actions(
         for action in saved_actions:
             if stop_event and stop_event.is_set():
                 break
-            
+
             match action["action"]:
                 case "wait":
                     time.sleep(float(action["duration"]))

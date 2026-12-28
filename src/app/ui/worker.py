@@ -6,7 +6,7 @@ from app.page_action import re_run_actions, record_page_actions
 
 
 class RecordWorker(QThread):
-    finished_recording = Signal(list)
+    finished_recording = Signal(list, tuple)
     error_occurred = Signal(str)
 
     def __init__(
@@ -23,13 +23,13 @@ class RecordWorker(QThread):
 
     def run(self):
         try:
-            actions = record_page_actions(
+            actions, record_viewport = record_page_actions(
                 self.url, 
                 self.stop_event,
                 self.aspect_ratio, # type: ignore
                 self.orientation, # type: ignore
             )
-            self.finished_recording.emit(actions)
+            self.finished_recording.emit(actions, record_viewport)
         except Exception as e:
             self.error_occurred.emit(str(e))
 
@@ -47,6 +47,7 @@ class ReRunWorker(QThread):
         actions: list[dict],
         aspect_ratio: str,
         orientation: str,
+        record_viewport: tuple[int, int]
     ):
         super().__init__()
         self.url = url
@@ -54,6 +55,7 @@ class ReRunWorker(QThread):
         self.stop_event = threading.Event()
         self.aspect_ratio = aspect_ratio
         self.orientation = orientation
+        self.record_viewport = record_viewport
 
     def run(self):
         try:
@@ -61,6 +63,7 @@ class ReRunWorker(QThread):
                 self.url,
                 self.actions,
                 self.stop_event,
+                record_viewport=self.record_viewport,
                 on_saving=lambda: self.status_changed.emit("Preparing preview..."),
                 aspect_ratio=self.aspect_ratio, # type: ignore
                 orientation=self.orientation, # type: ignore

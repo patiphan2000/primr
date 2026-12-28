@@ -11,12 +11,16 @@ def record_page_actions(
     stop_event: threading.Event | None = None,
     aspect_ratio: Literal['3:2', '4:3', '16:9']='4:3',
     orientation: Literal['portrait', 'landscape']='portrait',
-) -> list[dict]:
+) -> tuple[list[dict], tuple[int, int]]:
     
     driver = get_driver(
         url,
         aspect_ratio=aspect_ratio,
         orientation=orientation
+    )
+    
+    record_viewport = tuple(
+        driver.execute_script("return [window.innerWidth, window.innerHeight];")
     )
 
     recorder_js = """
@@ -167,4 +171,4 @@ def record_page_actions(
     finally:
         driver.quit()  # Remove this line if you want to keep the browser open
 
-    return clean_action(actions)
+    return clean_action(actions), record_viewport

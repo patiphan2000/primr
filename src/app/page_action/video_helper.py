@@ -43,6 +43,8 @@ def _screencast_loop(
     frames: list[tuple[float, bytes]],
     capture_stop: threading.Event,
     start_t: float,
+    max_width: int | None = None,
+    max_height: int | None = None,
 ):
     ws = None
     try:
@@ -50,13 +52,23 @@ def _screencast_loop(
         ws = websocket.create_connection(ws_url, timeout=5)
         ws.settimeout(0.2)
 
+        screencast_params: dict = {
+            "format": "jpeg",
+            "quality": 85,
+            "everyNthFrame": 1,
+        }
+        if max_width and max_height:
+            screencast_params["maxWidth"] = max_width
+            screencast_params["maxHeight"] = max_height
+
         ws.send(json.dumps({"id": 1, "method": "Page.enable"}))
         ws.send(json.dumps({
             "id": 2,
             "method": "Page.startScreencast",
-            "params": {"format": "jpeg", "quality": 85, "everyNthFrame": 1},
+            "params": screencast_params,
         }))
 
+        ack_id = 3
         while not capture_stop.is_set():
             try:
                 raw = ws.recv()
@@ -71,18 +83,21 @@ def _screencast_loop(
                 print("CDP error:", msg["error"])
             elif msg.get("method") == "Page.screencastFrame":
                 params = msg["params"]
-                frames.append((time.perf_counter() - start_t, base64.b64decode(params["data"])))
+                # Ack immediately so Chrome can prepare the next frame while we decode
                 ws.send(json.dumps({
-                    "id": 3,
+                    "id": ack_id,
                     "method": "Page.screencastFrameAck",
                     "params": {"sessionId": params["sessionId"]},
                 }))
+                ack_id += 1
+
+                frames.append((time.perf_counter() - start_t, base64.b64decode(params["data"])))
     except Exception as e:
         print("Screencast failed:", repr(e))
     finally:
         if ws is not None:
             try:
-                ws.send(json.dumps({"id": 4, "method": "Page.stopScreencast"}))
+                ws.send(json.dumps({"id": 999999, "method": "Page.stopScreencast"}))
                 ws.close()
             except Exception:
                 pass

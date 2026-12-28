@@ -196,6 +196,7 @@ class MainWindow(QMainWindow):
         self.action_list = ActionListWidget()
         self.action_list.setMinimumHeight(250)
         left_layout.addWidget(self.action_list)
+        self.record_viewport = (0, 0)
 
         # ===== Re-Run Button =====
         self.rerun_btn = QPushButton("Re-run Actions")
@@ -262,6 +263,7 @@ class MainWindow(QMainWindow):
             updated_actions,
             aspect_ratio=self.aspect_ratio_setting.value,
             orientation=self.orientation_setting.value,
+            record_viewport=self.record_viewport
         )
         self.worker.status_changed.connect(self.on_rerun_status)
         self.worker.finished_rerun.connect(self.on_rerun_finished)
@@ -274,9 +276,10 @@ class MainWindow(QMainWindow):
             self.stop_btn.setText("Stopping...")
             self.worker.stop()
 
-    def on_recording_finished(self, actions: list):
+    def on_recording_finished(self, actions: list, record_viewport: tuple[int, int]):
         self.recorded_actions = actions
         self.action_list.set_actions(actions)
+        self.record_viewport = record_viewport
         self.rerun_btn.setDisabled(False)
         self.stack.setCurrentIndex(0)
 

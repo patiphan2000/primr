@@ -12,24 +12,59 @@ def get_driver(
     url: str,
     aspect_ratio: Literal['3:2', '4:3', '16:9'] = '4:3',
     orientation: Literal['portrait', 'landscape'] = 'portrait',
-    web_options: dict[str, bool] = {},
+    web_options: dict[str, bool] | None = None,
+    headless: bool = False,
+    target_short_side: int = 1080,  # e.g., 1080 -> 1080x1920 for 16:9 portrait
+    record_viewport: tuple[int, int] | None = None
 ):
+    web_options = web_options or {}
+
+    # Calculate target aspect ratio
+    rw, rh = ASPECT_RATIOS.get(aspect_ratio, (4, 3))
+    if orientation.lower() == 'portrait':
+        rw, rh = rh, rw
+
     # Set options
     options = webdriver.ChromeOptions()
     options.add_experimental_option("excludeSwitches", ["enable-automation"])
     options.add_experimental_option("useAutomationExtension", False)
     options.add_argument("--remote-allow-origins=*")
 
-    # Add URL
-    options.add_argument(f"--app={url}")
-
-    # More Options
     if web_options.get('hide-scrollbars'):
         options.add_argument("--hide-scrollbars")
 
+    if headless:
+        if record_viewport:
+            css_w, css_h = record_viewport
+            dpr = target_short_side / min(css_w, css_h)
+        else:
+            scale = target_short_side / min(rw, rh)
+            css_w = (int(rw * scale) // 2) * 2
+            css_h = (int(rh * scale) // 2) * 2
+            dpr = 1.0
+
+        options.add_argument("--headless=new")
+        options.add_argument(f"--window-size={css_w},{css_h}")
+        options.add_argument(f"--force-device-scale-factor={dpr}")
+        options.add_argument("--high-dpi-support=1")
+        options.add_argument("--mute-audio")
+        options.add_argument("--disable-background-timer-throttling")
+        options.add_argument("--disable-renderer-backgrounding")
+
+        driver = webdriver.Chrome(options=options)
+        driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {
+            "width": css_w,
+            "height": css_h,
+            "deviceScaleFactor": dpr,
+            "mobile": False,
+        })
+        driver.get(url)
+        return driver
+
+    # Headed mode (interactive recording): fit to usable monitor area
+    options.add_argument(f"--app={url}")
     driver = webdriver.Chrome(options=options)
 
-    # Get usable screen area (excludes taskbar/dock, respects DPI scaling)
     avail_left, avail_top, avail_w, avail_h = driver.execute_script(
         """
         return [
@@ -41,16 +76,10 @@ def get_driver(
         """
     )
 
-    # Calculate largest dimensions that fit the screen for the given aspect ratio
-    rw, rh = ASPECT_RATIOS.get(aspect_ratio, (4, 3))
-    if orientation.lower() == 'portrait':
-        rw, rh = rh, rw
-
     scale = min(avail_w / rw, avail_h / rh)
     width = min(int(rw * scale), avail_w)
     height = min(int(rh * scale), avail_h)
 
-    # Center the window in the usable screen area
     pos_x = avail_left + (avail_w - width) // 2
     pos_y = avail_top + (avail_h - height) // 2
 
